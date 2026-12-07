@@ -309,13 +309,16 @@ export default function Home() {
       return () => document.removeEventListener("fullscreenchange", syncBrowserFullScreen);
     }
 
-    setIsDesktopApp(true);
     let active = true;
     const unsubscribe = desktop.onFullScreenChange(setIsFullScreen);
     desktop.getFullScreen().then((isFullScreen) => {
-      if (active) setIsFullScreen(isFullScreen);
+      if (active) {
+        setIsDesktopApp(true);
+        setIsFullScreen(isFullScreen);
+      }
     }).catch((error: unknown) => {
       console.error("Could not read the desktop display mode.", error);
+      if (active) setIsDesktopApp(true);
     });
 
     return () => {

@@ -24,9 +24,39 @@ const projectRoot = path.join(__dirname, "..");
 const resources = isDev ? projectRoot : process.resourcesPath;
 const children = [];
 let mainWindow = null;
+let startupProgress = 0;
+let startupProgressTimer = null;
 
 const defaultWindowBounds = { width: 1440, height: 920 };
 const windowStatePath = () => path.join(app.getPath("userData"), "window-state.json");
+
+function publishStartupProgress(percentage, message) {
+  startupProgress = Math.max(startupProgress, Math.min(99, Math.round(percentage)));
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("startup:progress", { percentage: startupProgress, message });
+}
+
+function animateStartupProgress(target, durationMs, message) {
+  if (startupProgressTimer) clearInterval(startupProgressTimer);
+  const start = startupProgress;
+  const startTime = Date.now();
+  startupProgressTimer = setInterval(() => {
+    const fraction = Math.min(1, (Date.now() - startTime) / durationMs);
+    publishStartupProgress(start + (target - start) * fraction, message);
+    if (fraction === 1) {
+      clearInterval(startupProgressTimer);
+      startupProgressTimer = null;
+    }
+  }, 100);
+}
+
+function completeStartupProgress(percentage, message) {
+  if (startupProgressTimer) {
+    clearInterval(startupProgressTimer);
+    startupProgressTimer = null;
+  }
+  publishStartupProgress(percentage, message);
+}
 
 function loadWindowState() {
   const defaults = { bounds: defaultWindowBounds, isMaximized: false, isFullScreen: false };
@@ -247,16 +277,17 @@ const loadingPage = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctyp
   .pixel:nth-child(3n) { background: #454265; }
   .pixel:nth-child(5), .pixel:nth-child(10) { background: #d7ff70; box-shadow: 0 0 9px #d7ff7088; animation: blink 800ms steps(2, end) infinite; }
   .message { margin: 0 0 12px; color: #f5f0cf; font-size: 10px; text-align: center; }
-  .progress { height: 12px; padding: 2px; overflow: hidden; border: 1px solid #595482; background: #111125; }
-  .progress::before { width: 30%; height: 100%; display: block; content: ""; background: repeating-linear-gradient(90deg, #d7ff70 0 8px, transparent 8px 11px); animation: progress 1.2s steps(6, end) infinite; }
+  .progress-meta { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: #aaa5c5; font-size: 8px; }
+  .progress-meta span:last-child { color: #d7ff70; }
+  .progress { height: 14px; padding: 2px; overflow: hidden; border: 1px solid #595482; background: #111125; }
+  .progress-fill { width: 0; height: 100%; display: block; background: #d7ff70; box-shadow: 0 0 8px #d7ff7077; transition: width 180ms linear; }
   .boot-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: #938caf; font-size: 8px; }
   .boot-foot span:last-child { color: #72e8d2; }
   @keyframes boot-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes logo-float { 50% { transform: translateY(-3px); } }
   @keyframes blink { 50% { opacity: .35; } }
-  @keyframes progress { from { transform: translateX(-120%); } to { transform: translateX(440%); } }
   @keyframes light-sweep { 0%, 15% { transform: translateX(-20vw) rotate(24deg); opacity: 0; } 45%, 70% { opacity: 1; } 100% { transform: translateX(170vw) rotate(24deg); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
   @media (max-width: 480px) { .boot { padding: 18px 17px; } .identity { gap: 13px; } .logo { width: 52px; height: 52px; } }
 </style></head><body>
   <main class="boot" role="status" aria-live="polite" aria-label="Starting The Thinking Room">
@@ -277,10 +308,25 @@ const loadingPage = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctyp
       <div><p class="eyebrow">WELCOME, PLAYER</p><h1>THE THINKING<br>ROOM<span class="period">.</span></h1></div>
     </div>
     <div class="pixel-board" aria-hidden="true">${pixelBoardMarkup}</div>
-    <p class="message">STARTING THE THINKING ROOM...</p>
-    <div class="progress" role="progressbar" aria-label="Starting the game" aria-valuetext="Loading"></div>
+    <p class="message" id="startup-message">STARTING THE THINKING ROOM...</p>
+    <div class="progress-meta"><span id="progress-complete">0% COMPLETE</span><span id="progress-remaining">100% LEFT</span></div>
+    <div class="progress" role="progressbar" aria-label="Starting the game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0% complete, 100% left">
+      <span class="progress-fill"></span>
+    </div>
     <div class="boot-foot"><span>INITIALIZING GAME SYSTEM</span><span>PLEASE WAIT</span></div>
   </main>
+  <script>
+    window.thinkingRoomDesktop?.onStartupProgress(({ percentage, message }) => {
+      const progress = Math.max(0, Math.min(100, Math.round(percentage)));
+      const bar = document.querySelector(".progress");
+      document.querySelector(".progress-fill").style.width = progress + "%";
+      bar.setAttribute("aria-valuenow", String(progress));
+      bar.setAttribute("aria-valuetext", progress + "% complete, " + (100 - progress) + "% left");
+      document.getElementById("progress-complete").textContent = progress + "% COMPLETE";
+      document.getElementById("progress-remaining").textContent = (100 - progress) + "% LEFT";
+      if (message) document.getElementById("startup-message").textContent = message;
+    });
+  </script>
 </body></html>`)}`;
 
 function escapeHtml(value) {
@@ -340,11 +386,15 @@ async function createWindow() {
     return { action: "deny" };
   });
   await mainWindow.loadURL(loadingPage);
+  publishStartupProgress(3, "STARTING GAME ENGINE");
+  animateStartupProgress(28, 12_000, "STARTING GAME ENGINE");
 
   let enginePort = null;
   try {
     enginePort = await startEngine();
+    completeStartupProgress(36, "GAME ENGINE READY");
   } catch (error) {
+    completeStartupProgress(36, "STARTING LOCAL GAME MODE");
     console.warn(
       "The OpenSpiel engine could not start; the built-in local AI will be used.",
       error instanceof Error ? error.message : error
@@ -352,15 +402,19 @@ async function createWindow() {
   }
 
   const port = await freePort();
+  publishStartupProgress(40, "PREPARING GAME SERVER");
   startWebServer(port, enginePort);
+  animateStartupProgress(72, 10_000, "STARTING GAME SERVER");
   const url = `http://127.0.0.1:${port}`;
   await waitForHttp(url, isDev ? 180_000 : 60_000);
+  completeStartupProgress(92, "GAME SERVER READY");
   mainWindow.webContents.on("will-navigate", (event, target) => {
     if (!target.startsWith(url)) {
       event.preventDefault();
       void shell.openExternal(target);
     }
   });
+  publishStartupProgress(99, "OPENING GAME ROOM");
   await mainWindow.loadURL(url);
   mainWindow.setAlwaysOnTop(false);
   mainWindow.focus();
@@ -401,6 +455,10 @@ if (!app.requestSingleInstanceLock()) {
   }));
   app.on("before-quit", () => {
     app.isQuitting = true;
+    if (startupProgressTimer) {
+      clearInterval(startupProgressTimer);
+      startupProgressTimer = null;
+    }
     stopChildren();
   });
   app.on("window-all-closed", () => app.quit());

@@ -1,6 +1,6 @@
 # The Thinking Room
 
-A four-game board-game arcade for Windows: chess, tic-tac-toe, checkers, and Gomoku. Your opponent is a multi-agent team built on [OpenSpiel](https://github.com/google-deepmind/open_spiel), Google DeepMind's game-AI framework. In chess and checkers, you can also pick two agents and watch them play each other. A local Ollama model can optionally add chat and post-game coaching. Everything runs on your own computer.
+A four-game board-game arcade for Windows: chess, tic-tac-toe, checkers, and Gomoku. Its 8-bit arcade interface includes animated 2D and 3D boards, a pixel-art startup screen, team profiles, and window controls. Your opponent is a multi-agent team built on [OpenSpiel](https://github.com/google-deepmind/open_spiel), Google DeepMind's game-AI framework. In chess and checkers, you can also pick two agents and watch them play each other. A local Ollama model can optionally add chat and post-game coaching. Everything runs on your own computer.
 
 ## Install and play (Windows)
 
@@ -59,11 +59,21 @@ Stockfish and Sunfish run as separate programs that the app talks to over the UC
 
 ## Boards and animation
 
-Chess can be played on a 3D board (Three.js) or the flat 2D board; use the **2D / 3D** switch in the game header, and the choice is remembered. The 3D camera is fixed at a tilted view from White's side. To play with the keyboard (Tab and Enter), use the 2D board. If the computer cannot run 3D graphics, the app switches to 2D automatically. On laptops with two graphics cards, the app asks Windows for the dedicated one.
+All four games—chess, tic-tac-toe, checkers, and Gomoku—can use either a 2D board or an interactive 3D board rendered with Three.js. Choose **2D / 3D** in the game header; the selection is remembered between sessions. The 3D camera fits the whole board in view. For keyboard play with Tab and Enter, use the 2D board. If the computer cannot run 3D graphics, the app switches to 2D automatically. On laptops with two graphics cards, the app asks Windows for the dedicated one.
 
-In chess, a king in check sits on a glowing red square and the turn label says **Check!** On checkmate, the king's square turns red and the king topples over, on both boards and in AI vs AI too.
+Moves animate in every game: chess pieces slide, captured pieces shrink away, checkers pieces slide or jump and newly crowned kings glow, tic-tac-toe marks pop into place, and Gomoku stones pop onto the board. The opponent waits for your move animation to finish. In chess, a checked king sits on a glowing red square and the turn label says **Check!** On checkmate the king's square turns red and the king topples over, on either board and in AI vs AI. Reduced-motion preferences are respected.
 
-Pieces in chess and checkers slide to their new square, and captured pieces shrink away. In checkers, captures jump over the taken piece, each jump of a multi-jump plays in turn, and a newly crowned king glows. The opponent's reply waits until your move has finished animating. If Windows' **Animation effects** setting is off (Settings > Accessibility > Visual effects), pieces move without animation.
+## Arcade interface and window controls
+
+The interface uses a dark pixel-art palette with lime and coral accents, blocky borders, scanline/grid details, and stepped animations. It adapts to smaller windows, and respects reduced-motion preferences.
+
+The bottom-left sidebar contains **Meet the team** and the **Full screen / Windowed** control. Team profiles expand inside the sidebar, which scrolls when necessary so the game board stays unobstructed. In a browser, the display control uses the browser's Fullscreen API; in the Windows desktop app, it switches the native window between full-screen and windowed mode.
+
+The **Exit** button in the top-right asks for confirmation before closing the desktop app. The exit confirmation, game-rules dialog, and display-mode error message use the same 8-bit visual style. Startup errors also use a themed screen rather than an operating-system popup.
+
+The desktop app saves and restores the window's size, position, maximized state, and full-screen mode. The board-view selection is also remembered. An in-progress game is not restored after closing the app.
+
+When the desktop app starts, a pixel-art console-style loading screen shows completed and remaining percentages while the local engine and game server initialize. Its progress is a stage-based estimate, not a byte-accurate measure. During startup the app stays in front of the launcher command window; it returns to normal window stacking once the game is ready.
 
 ## Optional: chat and coaching with Ollama
 
@@ -110,8 +120,10 @@ Run `npm run desktop` from a normal terminal. VS Code's integrated terminal sets
 | Path | Contents |
 | --- | --- |
 | `app/page.tsx` | The game screen: boards, turns, score, chat, and the end-of-match card |
+| `app/loading.tsx` | The route-level loading fallback |
 | `app/api/opponent/` | API routes: agent moves (`route.ts`), moves by a chosen agent (`match/`), chat, and coaching |
 | `components/ChessBoard3D.tsx` | The 3D chess board |
+| `components/GameBoard3D.tsx` | The 3D tic-tac-toe, checkers, and Gomoku boards |
 | `components/AgentMatchPanel.tsx`, `lib/agent-match.ts` | AI vs AI: choosing agents, match controls, and draw rules |
 | `components/DifficultySlider.tsx` | The five-stop difficulty slider |
 | `lib/games.ts` | Game rules and the built-in fallback AI |
@@ -121,6 +133,7 @@ Run `npm run desktop` from a normal terminal. VS Code's integrated terminal sets
 | `engine/` | The OpenSpiel engine: HTTP server, agent team, game adapters, and the agent roster (`roster.py`, `uci.py`, `raven_agent.py`) |
 | `engine/vendor/raven/` | The parts of Raven Checkers its agent needs |
 | `electron/main.js` | The desktop shell: starts the engine and the game server, opens the window |
+| `electron/preload.js` | Secure desktop bridge for display mode, startup progress, and exit controls |
 | `scripts/` | Installer build steps |
 | `public/models/chess/` | 3D chess piece models |
 
@@ -161,7 +174,7 @@ npm run build
 
 | Member | Role |
 | --- | --- |
-| Hakuryu A. Kato | Full Stack Developer / Game Designer / Project Lead |
-| Luis Fernando A. Nival | Backend Developer / AI Engineer / Researcher |
-| Zerwin Kurt D. Ventura | Quality Assurance Tester / Gane Designer / Researcher |
-| Mickaela Paula R. Orillosa | Quality Assurance Tester / Game Designer / Researcher |
+| Hakuryu Acosta Kato | Full-stack developer / Game designer / Project lead |
+| Luis Fernando A. Nival | Backend developer / AI engineer |
+| Zerwin Kurt D. Ventura | Quality assurance tester / Game designer / Researcher |
+| Mikaela Paula R. Orillosa | Quality assurance tester / Game designer / Researcher |

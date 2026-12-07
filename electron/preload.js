@@ -9,4 +9,9 @@ contextBridge.exposeInMainWorld("thinkingRoomDesktop", {
     ipcRenderer.on("window:fullscreen-changed", handleChange);
     return () => ipcRenderer.removeListener("window:fullscreen-changed", handleChange);
   },
+  onStartupProgress: (listener) => {
+    const handleProgress = (_event, progress) => listener(progress);
+    ipcRenderer.on("startup:progress", handleProgress);
+    return () => ipcRenderer.removeListener("startup:progress", handleProgress);
+  },
 });
