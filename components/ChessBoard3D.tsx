@@ -26,19 +26,19 @@ const PIECE_FILES: Record<PieceType, string> = { p: "pawn", n: "knight", b: "bis
 const PIECE_BASE_WIDTH = 0.72;
 
 const COLORS = {
-  light: "#e9f0df",
-  dark: "#659477",
-  lastLight: "#dce995",
-  lastDark: "#89a854",
-  frame: "#284839",
-  label: "#cfe0d2",
-  white: "#ece4cf",
-  black: "#1f3b30",
-  selected: "#f4d65d",
-  capture: "#f2d657",
-  dot: "#193b2d",
-  check: "#f0a08f",
-  mate: "#e0604f",
+  light: "#c8c0eb",
+  dark: "#62598e",
+  lastLight: "#dcf079",
+  lastDark: "#86ad62",
+  frame: "#504b79",
+  label: "#b6b0d1",
+  white: "#fff9dc",
+  black: "#26213f",
+  selected: "#ffdf71",
+  capture: "#ffdf71",
+  dot: "#d7ff70",
+  check: "#ff6b92",
+  mate: "#d54272",
 };
 
 /** Square name -> world position of its centre (white at the near side, +z). */
@@ -121,12 +121,12 @@ export default function ChessBoard3D({ fen, selected, legalTargets, lastMove, on
     let renderer: THREE.WebGLRenderer;
     try {
       // In the desktop app the GPU is chosen in electron/main.js; this hint helps in browsers that honour it.
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance" });
     } catch {
       unavailableRef.current();
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.setAttribute("role", "img");
@@ -183,8 +183,8 @@ export default function ChessBoard3D({ fen, selected, legalTargets, lastMove, on
     const markers = new THREE.Group();
     scene.add(pieces, markers);
     const materials = {
-      white: track(new THREE.MeshStandardMaterial({ color: COLORS.white, roughness: 0.42 })),
-      black: track(new THREE.MeshStandardMaterial({ color: COLORS.black, roughness: 0.42 })),
+      white: track(new THREE.MeshStandardMaterial({ color: COLORS.white, roughness: 1, flatShading: true })),
+      black: track(new THREE.MeshStandardMaterial({ color: COLORS.black, roughness: 1, flatShading: true })),
     };
 
     // The camera is fixed. Render only when something changes: a resize, an animation, or new props.

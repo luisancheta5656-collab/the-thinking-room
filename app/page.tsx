@@ -22,7 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from "react";
 import {
   applyCheckersMove,
   chooseChessMove,
@@ -69,12 +69,16 @@ const ChessBoard3D = dynamic(() => import("@/components/ChessBoard3D"), {
   ssr: false,
   loading: () => <div className="board3d board3d-loading">Loading 3D board…</div>,
 });
+const GameBoard3D = dynamic(() => import("@/components/GameBoard3D"), {
+  ssr: false,
+  loading: () => <div className="board3d board3d-game board3d-loading">Loading 3D board…</div>,
+});
 
 type GameId = "chess" | "tictactoe" | "checkers" | "gomoku";
 type BoardView = "2d" | "3d";
 const BOARD_VIEW_KEY = "thinking-room-board-view";
 // Games that have a 3D board; the others are always 2D.
-const games3d = new Set<GameId>(["chess"]);
+const games3d = new Set<GameId>(["chess", "tictactoe", "checkers", "gomoku"]);
 
 // The viewer's 2D/3D choice, remembered in localStorage when it is available.
 let boardViewFallback: BoardView = "3d";
@@ -427,6 +431,10 @@ export default function Home() {
   const chessLegal = chessSelection
     ? chess.moves({ square: chessSelection, verbose: true }).map((move) => move.to)
     : [];
+  const checkersLegalMoves = useMemo(
+    () => checkersTurn === "r" ? getCheckersLegalMoves(checkersBoard, "r", checkersForcedFrom ?? undefined) : [],
+    [checkersBoard, checkersForcedFrom, checkersTurn],
+  );
   const chessEnded = chess.isGameOver();
   const chessInCheck = chess.inCheck();
   const chessMated = chess.isCheckmate();
@@ -1189,11 +1197,43 @@ export default function Home() {
                 </div>
               )}
 
-              {activeGame === "tictactoe" && <div className="tic-board" role="grid" aria-label="Tic-tac-toe board">{ticBoard.map((mark, index) => <button key={index} className={`tic-cell ${mark ? `mark-${mark.toLowerCase()}` : ""}`} aria-label={`Square ${index + 1}${mark ? ` ${mark}` : " empty"}`} disabled={Boolean(mark) || busy || gameOver} onClick={() => playTicTacToe(index)}>{mark && <span>{mark}</span>}</button>)}</div>}
+              {activeGame === "tictactoe" && boardView === "3d" && (
+                <GameBoard3D
+                  game="tictactoe"
+                  ticBoard={ticBoard}
+                  checkersBoard={checkersBoard}
+                  checkersSelection={checkersSelection}
+                  checkersLegalMoves={checkersLegalMoves}
+                  gomokuBoard={gomokuBoard}
+                  disabled={watching || busy || gameOver}
+                  onCellClick={playTicTacToe}
+                  onUnavailable={() => {
+                    changeBoardView("2d");
+                    appendSystemMessage("The 3D board could not start on this computer, so the 2D board is shown instead.");
+                  }}
+                />
+              )}
+              {activeGame === "tictactoe" && boardView === "2d" && <div className="tic-board" role="grid" aria-label="Tic-tac-toe board">{ticBoard.map((mark, index) => <button key={index} className={`tic-cell ${mark ? `mark-${mark.toLowerCase()}` : ""}`} aria-label={`Square ${index + 1}${mark ? ` ${mark}` : " empty"}`} disabled={Boolean(mark) || busy || gameOver} onClick={() => playTicTacToe(index)}>{mark && <span>{mark}</span>}</button>)}</div>}
 
-              {activeGame === "checkers" && <div className="checkers-board" role="grid" aria-label="Checkers board">{checkersBoard.map((piece, index) => {
+              {activeGame === "checkers" && boardView === "3d" && (
+                <GameBoard3D
+                  game="checkers"
+                  ticBoard={ticBoard}
+                  checkersBoard={checkersBoard}
+                  checkersSelection={checkersSelection}
+                  checkersLegalMoves={checkersLegalMoves}
+                  gomokuBoard={gomokuBoard}
+                  disabled={watching || busy || result !== null || checkersTurn !== "r"}
+                  onCellClick={playCheckersSquare}
+                  onUnavailable={() => {
+                    changeBoardView("2d");
+                    appendSystemMessage("The 3D board could not start on this computer, so the 2D board is shown instead.");
+                  }}
+                />
+              )}
+              {activeGame === "checkers" && boardView === "2d" && <div className="checkers-board" role="grid" aria-label="Checkers board">{checkersBoard.map((piece, index) => {
                 const darkSquare = (Math.floor(index / 8) + index % 8) % 2 === 1;
-                const legal = checkersTurn === "r" && getCheckersLegalMoves(checkersBoard, "r", checkersForcedFrom ?? undefined).some((move) => move.from === checkersSelection && move.to === index);
+                const legal = checkersLegalMoves.some((move) => move.from === checkersSelection && move.to === index);
                 const arriving = piece && checkersAnimation?.to === index ? checkersAnimation : null;
                 const captured = !piece && checkersAnimation?.captured === index ? checkersAnimation.capturedPiece : null;
                 // The arriving piece starts on its old square: offsets in squares, used by the CSS animation.
@@ -1204,7 +1244,23 @@ export default function Home() {
                 </button>;
               })}</div>}
 
-              {activeGame === "gomoku" && <div className="gomoku-board" role="grid" aria-label="Gomoku board">{gomokuBoard.map((mark, index) => <button key={index} className={`gomoku-point ${mark ? `mark-${mark.toLowerCase()}` : ""}`} aria-label={`Intersection ${Math.floor(index / 15) + 1}, ${index % 15 + 1}${mark ? ` ${mark}` : " empty"}`} disabled={busy || gameOver || Boolean(mark)} onClick={() => playGomoku(index)}>{mark && <span />}</button>)}</div>}
+              {activeGame === "gomoku" && boardView === "3d" && (
+                <GameBoard3D
+                  game="gomoku"
+                  ticBoard={ticBoard}
+                  checkersBoard={checkersBoard}
+                  checkersSelection={checkersSelection}
+                  checkersLegalMoves={checkersLegalMoves}
+                  gomokuBoard={gomokuBoard}
+                  disabled={watching || busy || gameOver}
+                  onCellClick={playGomoku}
+                  onUnavailable={() => {
+                    changeBoardView("2d");
+                    appendSystemMessage("The 3D board could not start on this computer, so the 2D board is shown instead.");
+                  }}
+                />
+              )}
+              {activeGame === "gomoku" && boardView === "2d" && <div className="gomoku-board" role="grid" aria-label="Gomoku board">{gomokuBoard.map((mark, index) => <button key={index} className={`gomoku-point ${mark ? `mark-${mark.toLowerCase()}` : ""}`} aria-label={`Intersection ${Math.floor(index / 15) + 1}, ${index % 15 + 1}${mark ? ` ${mark}` : " empty"}`} disabled={busy || gameOver || Boolean(mark)} onClick={() => playGomoku(index)}>{mark && <span />}</button>)}</div>}
               </div>
 
               <div className="player-bar player-bottom">
