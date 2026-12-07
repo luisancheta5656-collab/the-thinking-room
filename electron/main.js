@@ -119,11 +119,86 @@ function waitForHttp(url, timeoutMs) {
   });
 }
 
+const pixelBoardMarkup = Array.from({ length: 16 }, () => '<span class="pixel"></span>').join("");
 const loadingPage = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
-<html><head><title>The Thinking Room</title><style>
-  body { margin: 0; height: 100vh; display: grid; place-items: center; background: #111; color: #eee;
-         font: 15px "Segoe UI", sans-serif; letter-spacing: .08em; }
-</style></head><body>STARTING THE THINKING ROOM…</body></html>`)}`;
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Thinking Room</title><style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 42%, #34315f 0%, #19182f 48%, #111125 100%);
+    color: #f5f0cf; font: 12px Consolas, "Courier New", monospace; letter-spacing: .12em;
+  }
+  body::before {
+    position: fixed; inset: 0; content: ""; pointer-events: none; opacity: .24;
+    background-image: linear-gradient(#aaa0d20d 1px, transparent 1px), linear-gradient(90deg, #aaa0d20d 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  body::after {
+    position: fixed; top: -40%; left: -35%; width: 32%; height: 180%; content: ""; pointer-events: none;
+    background: linear-gradient(90deg, transparent, #d7ff7012, #d7ff7035, #d7ff7012, transparent);
+    transform: rotate(24deg); animation: light-sweep 5s ease-in-out infinite;
+  }
+  .boot {
+    position: relative; width: min(520px, calc(100vw - 40px)); padding: 22px 28px 20px;
+    border: 2px solid #595482; background: #1b1a34ef; box-shadow: 8px 8px 0 #0b0a19, inset 0 0 0 2px #34315f;
+    animation: boot-in 480ms steps(6, end) both;
+  }
+  .boot::before, .boot::after { position: absolute; width: 10px; height: 10px; content: ""; background: #d7ff70; }
+  .boot::before { top: -5px; left: 18px; }
+  .boot::after { right: 18px; bottom: -5px; }
+  .boot-head { display: flex; align-items: center; gap: 9px; padding-bottom: 12px; border-bottom: 1px solid #454265; color: #c4bfdc; font-size: 9px; }
+  .led { width: 7px; height: 7px; background: #d7ff70; box-shadow: 0 0 9px #d7ff7088; animation: blink 900ms steps(2, end) infinite; }
+  .version { margin-left: auto; color: #d7ff70; }
+  .identity { display: flex; flex-direction: column; align-items: center; gap: 13px; margin: 25px 0 22px; text-align: center; }
+  .logo {
+    width: 72px; height: 72px; display: grid; place-items: center; border: 3px solid #d7ff70;
+    box-shadow: 5px 5px 0 #0b0a19, inset 0 0 0 3px #34315f; color: #d7ff70;
+    animation: logo-float 1.8s steps(2, end) infinite;
+  }
+  .logo svg { width: 38px; height: 38px; }
+  .eyebrow { margin: 0 0 6px; color: #72e8d2; font-size: 8px; }
+  h1 { margin: 0; color: #f5f0cf; font-size: clamp(17px, 4vw, 23px); line-height: 1.25; letter-spacing: .09em; text-shadow: 3px 3px 0 #0b0a19; }
+  .period { color: #d7ff70; }
+  .pixel-board { width: 100px; height: 100px; margin: 0 auto 20px; padding: 7px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; border: 2px solid #595482; background: #111125; transform: perspective(220px) rotateX(10deg); }
+  .pixel { background: #292747; }
+  .pixel:nth-child(3n) { background: #454265; }
+  .pixel:nth-child(5), .pixel:nth-child(10) { background: #d7ff70; box-shadow: 0 0 9px #d7ff7088; animation: blink 800ms steps(2, end) infinite; }
+  .message { margin: 0 0 12px; color: #f5f0cf; font-size: 10px; text-align: center; }
+  .progress { height: 12px; padding: 2px; overflow: hidden; border: 1px solid #595482; background: #111125; }
+  .progress::before { width: 30%; height: 100%; display: block; content: ""; background: repeating-linear-gradient(90deg, #d7ff70 0 8px, transparent 8px 11px); animation: progress 1.2s steps(6, end) infinite; }
+  .boot-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: #938caf; font-size: 8px; }
+  .boot-foot span:last-child { color: #72e8d2; }
+  @keyframes boot-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes logo-float { 50% { transform: translateY(-3px); } }
+  @keyframes blink { 50% { opacity: .35; } }
+  @keyframes progress { from { transform: translateX(-120%); } to { transform: translateX(440%); } }
+  @keyframes light-sweep { 0%, 15% { transform: translateX(-20vw) rotate(24deg); opacity: 0; } 45%, 70% { opacity: 1; } 100% { transform: translateX(170vw) rotate(24deg); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+  @media (max-width: 480px) { .boot { padding: 18px 17px; } .identity { gap: 13px; } .logo { width: 52px; height: 52px; } }
+</style></head><body>
+  <main class="boot" role="status" aria-live="polite" aria-label="Starting The Thinking Room">
+    <div class="boot-head"><span class="led"></span> CONSOLE STARTUP <span class="version">TR-08</span></div>
+    <div class="identity">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m13 19 6-6" />
+          <path d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5" />
+          <path d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586" />
+          <path d="m16 16 4 4" />
+          <path d="m19 21 2-2" />
+          <path d="m5 14 4 4" />
+          <path d="m5 21-2-2" />
+          <path d="M7.5 16.5 4 20" />
+        </svg>
+      </div>
+      <div><p class="eyebrow">WELCOME, PLAYER</p><h1>THE THINKING<br>ROOM<span class="period">.</span></h1></div>
+    </div>
+    <div class="pixel-board" aria-hidden="true">${pixelBoardMarkup}</div>
+    <p class="message">STARTING THE THINKING ROOM...</p>
+    <div class="progress" role="progressbar" aria-label="Starting the game" aria-valuetext="Loading"></div>
+    <div class="boot-foot"><span>INITIALIZING GAME SYSTEM</span><span>PLEASE WAIT</span></div>
+  </main>
+</body></html>`)}`;
 
 async function createWindow() {
   mainWindow = new BrowserWindow({
@@ -132,7 +207,7 @@ async function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     title: "The Thinking Room",
-    backgroundColor: "#111111",
+    backgroundColor: "#111125",
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true },
   });
