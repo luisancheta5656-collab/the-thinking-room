@@ -1,4 +1,5 @@
 export type OllamaSchema = Record<string, unknown>;
+export type OllamaGenerationOptions = { temperature?: number; num_predict?: number };
 
 export function ollamaBaseUrl(): string {
   return (process.env.OLLAMA_BASE_URL || "http://localhost:11434").replace(/\/$/, "");
@@ -8,22 +9,29 @@ export function ollamaModel(): string {
   return process.env.OLLAMA_MODEL || "llama3.2:3b";
 }
 
-export async function askOllama<T>(system: string, prompt: string, format: OllamaSchema): Promise<T> {
+export async function askOllama<T>(
+  system: string,
+  prompt: string,
+  format: OllamaSchema,
+  options: OllamaGenerationOptions = {},
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${ollamaBaseUrl()}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: AbortSignal.timeout(120_000),
+      // Keep the configured model loaded between requests to avoid reload latency.
       body: JSON.stringify({
         model: ollamaModel(),
         stream: false,
+        keep_alive: "10m",
         format,
         messages: [
           { role: "system", content: system },
           { role: "user", content: prompt },
         ],
-        options: { temperature: 0.2 },
+        options: { temperature: 0.2, ...options },
       }),
     });
   } catch {

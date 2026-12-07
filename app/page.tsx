@@ -17,6 +17,8 @@ import {
   Target,
   Trophy,
   UserRound,
+  UsersRound,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -108,6 +110,13 @@ const games: { id: GameId; name: string; detail: string; icon: LucideIcon; numbe
   { id: "tictactoe", name: "Tic-tac-toe", detail: "Three in a row", icon: Grid2X2, number: "02" },
   { id: "checkers", name: "Checkers", detail: "Take the middle", icon: Blocks, number: "03" },
   { id: "gomoku", name: "Gomoku", detail: "Five in a line", icon: Target, number: "04" },
+];
+
+const teamProfiles = [
+  { initials: "HK", name: "Hakuryu Acosta Kato", roles: "Full-stack developer, game designer and project lead" },
+  { initials: "LN", name: "Luis Fernando A. Nival", roles: "Backend developer and AI engineer" },
+  { initials: "ZV", name: "Zerwin Kurt D. Ventura", roles: "Quality assurance tester, game designer and researcher" },
+  { initials: "MO", name: "Mikaela Paula R. Orillosa", roles: "Quality assurance tester, game designer and researcher" },
 ];
 
 const pieceGlyphs: Record<string, string> = {
@@ -218,6 +227,7 @@ function describeCheckersMove(board: CheckersBoard, move: CheckersMove): Checker
 }
 
 export default function Home() {
+  const [teamProfilesOpen, setTeamProfilesOpen] = useState(false);
   const [activeGame, setActiveGame] = useState<GameId>("chess");
   const [chessFen, setChessFen] = useState(() => new Chess().fen());
   const [chessSelection, setChessSelection] = useState<Square | null>(null);
@@ -273,6 +283,15 @@ export default function Home() {
   const chatLog = useRef<HTMLDivElement>(null);
   // When the current move animation (chess or checkers) finishes, as a performance.now() time.
   const moveAnimationEnd = useRef(0);
+
+  useEffect(() => {
+    if (!teamProfilesOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTeamProfilesOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [teamProfilesOpen]);
 
   const getChatBoardState = useCallback((): unknown => {
     if (activeGame === "chess") return { fen: chessFen };
@@ -1255,6 +1274,42 @@ export default function Home() {
           </div>
         </section>
       </main>
+      <div className="team-widget">
+        {teamProfilesOpen && (
+          <section className="team-panel" id="team-profiles" aria-labelledby="team-panel-title">
+            <header className="team-panel-header">
+              <div>
+                <span className="team-panel-kicker">THE PEOPLE BEHIND THE PLAY</span>
+                <h2 id="team-panel-title">Meet the team</h2>
+              </div>
+              <button className="team-close-button" type="button" aria-label="Close team profiles" onClick={() => setTeamProfilesOpen(false)}>
+                <X size={17} />
+              </button>
+            </header>
+            <div className="team-profile-list">
+              {teamProfiles.map(({ initials, name, roles }) => (
+                <article className="team-profile" key={name}>
+                  <span className="team-avatar" aria-hidden="true">{initials}</span>
+                  <div className="team-profile-copy">
+                    <h3>{name}</h3>
+                    <p>{roles}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+        <button
+          className={`team-toggle ${teamProfilesOpen ? "is-open" : ""}`}
+          type="button"
+          aria-expanded={teamProfilesOpen}
+          aria-controls={teamProfilesOpen ? "team-profiles" : undefined}
+          onClick={() => setTeamProfilesOpen((open) => !open)}
+        >
+          {teamProfilesOpen ? <X size={17} /> : <UsersRound size={17} />}
+          <span>{teamProfilesOpen ? "Close team" : "Meet the team"}</span>
+        </button>
+      </div>
     </div>
   );
 }

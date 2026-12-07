@@ -355,6 +355,24 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--coral); outline
 .chat-form button:disabled { opacity: 0.45; cursor: not-allowed; }
 .chat-send-spinner { animation: spin 800ms linear infinite; }
 
+.team-widget { position: fixed; right: 22px; bottom: 20px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.team-toggle { min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 9px; border: 1px solid #d7e3cf; border-radius: 999px; background: var(--forest); color: var(--lime); box-shadow: 0 7px 22px #14251f30; font-size: 11px; font-weight: 700; cursor: pointer; transition: background 150ms ease, transform 150ms ease; }
+.team-toggle:hover { transform: translateY(-2px); background: var(--forest-deep); }
+.team-toggle.is-open { background: var(--forest-deep); }
+.team-panel { width: min(390px, calc(100vw - 32px)); max-height: min(540px, calc(100vh - 92px)); padding: 18px; overflow-y: auto; border: 1px solid #dce5da; border-top: 3px solid var(--lime); background: #fff; box-shadow: 0 18px 48px #14251f30; animation: result-rise 180ms ease both; }
+.team-panel-header { margin-bottom: 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.team-panel-kicker { color: #829187; font-size: 8px; letter-spacing: 1.15px; font-weight: 750; }
+.team-panel-header h2 { margin: 4px 0 0; font-family: var(--font-display), sans-serif; font-size: 20px; line-height: 1.15; font-weight: 650; }
+.team-close-button { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border: 1px solid #e4eae2; border-radius: 50%; background: #fff; color: #6c7d72; cursor: pointer; }
+.team-close-button:hover { border-color: #9cb29d; color: var(--forest); }
+.team-profile-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.team-profile { min-width: 0; min-height: 98px; padding: 12px 10px; display: flex; align-items: flex-start; gap: 9px; border: 1px solid #e7ede5; background: #fbfcfa; }
+.team-avatar { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 50%; background: #e6f2dc; color: var(--forest); font-family: var(--font-display), sans-serif; font-size: 10px; font-weight: 750; }
+.team-profile:nth-child(2) .team-avatar, .team-profile:nth-child(4) .team-avatar { background: #fff0e8; color: #a5513e; }
+.team-profile-copy { min-width: 0; }
+.team-profile-copy h3 { margin: 1px 0 5px; font-size: 11px; line-height: 1.35; font-weight: 750; }
+.team-profile-copy p { margin: 0; color: #6e7d72; font-size: 9px; line-height: 1.45; }
+
 @keyframes arrive { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pop { from { transform: scale(0.6); } to { transform: scale(1); } }
@@ -397,6 +415,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--coral); outline
 }
 
 @media (max-width: 700px) {
+  .team-widget { right: 12px; bottom: 12px; }
+  .team-panel { padding: 14px; }
+  .team-profile-list { grid-template-columns: minmax(0, 1fr); }
+  .team-profile { min-height: 0; }
   .arena-header { min-height: 56px; padding: 0 12px; gap: 8px; flex-wrap: wrap; }
   .arena-title-group { min-width: 0; gap: 7px; }
   .arena-title-group h2 { font-size: 12px; }

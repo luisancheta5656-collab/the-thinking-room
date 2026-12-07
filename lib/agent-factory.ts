@@ -1,4 +1,4 @@
-import { askOllama, type OllamaSchema } from "./ollama";
+import { askOllama, type OllamaGenerationOptions, type OllamaSchema } from "./ollama";
 
 /**
  * A language agent: a role (system prompt) and the JSON shape of its answers.
@@ -9,6 +9,7 @@ export interface AgentConfig {
   name: string;
   systemPrompt: string;
   outputSchema: OllamaSchema;
+  generationOptions?: OllamaGenerationOptions;
 }
 
 export interface Agent<T = unknown> {
@@ -31,7 +32,7 @@ export class OllamaAgent<T = unknown> implements Agent<T> {
   }
 
   execute(context: string): Promise<T> {
-    return askOllama<T>(this.config.systemPrompt, context, this.config.outputSchema);
+    return askOllama<T>(this.config.systemPrompt, context, this.config.outputSchema, this.config.generationOptions);
   }
 }
 

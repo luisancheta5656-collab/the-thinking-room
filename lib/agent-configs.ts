@@ -29,14 +29,15 @@ export const CONVERSATIONAL_AGENT_CONFIG: AgentConfig = {
 export const COACH_AGENT_CONFIG: AgentConfig = {
   id: "coach",
   name: "Coach",
-  systemPrompt: "You are the Coach agent in a multi-agent game team. Review the player's game using only the supplied move log and final board. Be encouraging but honest and specific to this game's rules. Identify one actual strength, one useful improvement, and one actionable next-game tip. Never invent moves absent from the log. Do not reveal private chain-of-thought. Return only the required JSON response.",
+  systemPrompt: "You are the Coach agent. Review the supplied move log and final position; be concise, encouraging, honest, and specific. For chess, inspect the board diagram and piece-square list: identify material balance, king safety, and any clear tactical or positional feature supported by the position. Never invent moves or claim a piece is present unless the board shows it. Give one short sentence per field. Do not reveal private chain-of-thought. Return only the required JSON response.",
+  generationOptions: { temperature: 0.1, num_predict: 192 },
   outputSchema: {
     type: "object",
     properties: {
-      summary: { type: "string" },
-      strength: { type: "string" },
-      improve: { type: "string" },
-      nextTip: { type: "string" },
+      summary: { type: "string", maxLength: 180 },
+      strength: { type: "string", maxLength: 180 },
+      improve: { type: "string", maxLength: 180 },
+      nextTip: { type: "string", maxLength: 180 },
     },
     required: ["summary", "strength", "improve", "nextTip"],
     additionalProperties: false,

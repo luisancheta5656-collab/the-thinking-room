@@ -161,7 +161,7 @@ npm run build
 
 | Member | Role |
 | --- | --- |
-| Hakuryu Acosta Kato | Full Stack Developer / Game Designer / Project Lead |
-| Luis Fernando A. Nival | Backend Developer / AI Engineer |
+| Hakuryu A. Kato | Full Stack Developer / Game Designer / Project Lead |
+| Luis Fernando A. Nival | Backend Developer / AI Engineer / Researcher |
 | Zerwin Kurt D. Ventura | Quality Assurance Tester / Gane Designer / Researcher |
 | Mickaela Paula R. Orillosa | Quality Assurance Tester / Game Designer / Researcher |
