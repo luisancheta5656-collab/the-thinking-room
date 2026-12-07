@@ -7,7 +7,7 @@
 // In development (`npm run desktop`) it runs `next dev` and the engine from
 // engine/.venv instead.
 
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, shell } = require("electron");
 const { spawn, execFile } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -24,6 +24,89 @@ const projectRoot = path.join(__dirname, "..");
 const resources = isDev ? projectRoot : process.resourcesPath;
 const children = [];
 let mainWindow = null;
+
+const defaultWindowBounds = { width: 1440, height: 920 };
+const windowStatePath = () => path.join(app.getPath("userData"), "window-state.json");
+
+function loadWindowState() {
+  const defaults = { bounds: defaultWindowBounds, isMaximized: false, isFullScreen: false };
+  const settingsPath = windowStatePath();
+  if (!fs.existsSync(settingsPath)) return defaults;
+
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    const bounds = { x: saved.x, y: saved.y, width: saved.width, height: saved.height };
+    if (
+      !Number.isFinite(bounds.x) ||
+      !Number.isFinite(bounds.y) ||
+      !Number.isFinite(bounds.width) ||
+      !Number.isFinite(bounds.height) ||
+      bounds.width < 1024 ||
+      bounds.height < 700
+    ) {
+      throw new Error("Window settings contain invalid window bounds.");
+    }
+
+    const isVisible = screen.getAllDisplays().some(({ bounds: display }) =>
+      bounds.x < display.x + display.width &&
+      bounds.x + bounds.width > display.x &&
+      bounds.y < display.y + display.height &&
+      bounds.y + bounds.height > display.y
+    );
+    if (!isVisible) {
+      console.warn("Saved window position is outside the available displays; using the default position.");
+    }
+
+    return {
+      bounds: isVisible ? bounds : defaultWindowBounds,
+      isMaximized: saved.isMaximized === true,
+      isFullScreen: saved.isFullScreen === true,
+    };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(`Could not load window settings from ${settingsPath}: ${detail}`);
+    return defaults;
+  }
+}
+
+function saveWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
+  const bounds = mainWindow.getNormalBounds();
+  const settings = {
+    ...bounds,
+    isMaximized: mainWindow.isMaximized(),
+    isFullScreen: mainWindow.isFullScreen(),
+  };
+  const settingsPath = windowStatePath();
+
+  try {
+    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), "utf8");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(`Could not save window settings to ${settingsPath}: ${detail}`);
+  }
+}
+
+function assertMainWindowSender(event) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+    throw new Error("Window display controls are only available to the app window.");
+  }
+  return mainWindow;
+}
+
+ipcMain.handle("window:get-fullscreen", (event) => assertMainWindowSender(event).isFullScreen());
+ipcMain.handle("window:set-fullscreen", (event, isFullScreen) => {
+  if (typeof isFullScreen !== "boolean") throw new TypeError("The full-screen setting must be a boolean.");
+  const window = assertMainWindowSender(event);
+  window.setFullScreen(isFullScreen);
+  return window.isFullScreen();
+});
+ipcMain.handle("app:exit", (event) => {
+  assertMainWindowSender(event);
+  app.quit();
+  return true;
+});
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -200,17 +283,58 @@ const loadingPage = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctyp
   </main>
 </body></html>`)}`;
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function startupFailurePage(message) {
+  return `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Startup error · The Thinking Room</title><style>
+  * { box-sizing: border-box; }
+  body { min-height: 100vh; margin: 0; padding: 24px; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 42%, #34315f, #19182f 48%, #111125); color: #f5f0cf; font: 12px Consolas, "Courier New", monospace; }
+  main { width: min(520px, 100%); padding: 28px; border: 3px solid #746b9f; border-top: 5px solid #ff6b92; background: #211f3d; box-shadow: 8px 8px 0 #080817; }
+  small { color: #72e8d2; letter-spacing: 1px; }
+  h1 { margin: 10px 0; font-size: 20px; }
+  p { color: #c4bfdc; line-height: 1.6; overflow-wrap: anywhere; }
+  button { min-height: 38px; padding: 0 14px; border: 2px solid #ff6b92; background: #ff6b92; color: #19182f; box-shadow: 3px 3px 0 #0b0a19; font: 700 10px Consolas, monospace; cursor: pointer; }
+</style></head><body>
+  <main role="alert">
+    <small>THE THINKING ROOM · STARTUP ERROR</small>
+    <h1>The app could not start</h1>
+    <p>${escapeHtml(message)}</p>
+    <button type="button" onclick="window.thinkingRoomDesktop.exitApp()">Exit app</button>
+  </main>
+</body></html>`)}`;
+}
+
 async function createWindow() {
+  const savedWindowState = loadWindowState();
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
+    ...savedWindowState.bounds,
     minWidth: 1024,
     minHeight: 700,
     title: "The Thinking Room",
     backgroundColor: "#111125",
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      sandbox: true,
+    },
   });
+  mainWindow.on("close", saveWindowState);
+  mainWindow.on("enter-full-screen", () => mainWindow?.webContents.send("window:fullscreen-changed", true));
+  mainWindow.on("leave-full-screen", () => mainWindow?.webContents.send("window:fullscreen-changed", false));
+  if (savedWindowState.isFullScreen) mainWindow.setFullScreen(true);
+  else if (savedWindowState.isMaximized) mainWindow.maximize();
+  mainWindow.setAlwaysOnTop(true);
+  mainWindow.focus();
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url);
     return { action: "deny" };
@@ -221,13 +345,10 @@ async function createWindow() {
   try {
     enginePort = await startEngine();
   } catch (error) {
-    // The game still works with the built-in local AI; tell the player once.
-    dialog.showMessageBox(mainWindow, {
-      type: "warning",
-      title: "OpenSpiel engine unavailable",
-      message: "The OpenSpiel agent team could not start, so the built-in local AI will play instead.",
-      detail: String(error instanceof Error ? error.message : error),
-    });
+    console.warn(
+      "The OpenSpiel engine could not start; the built-in local AI will be used.",
+      error instanceof Error ? error.message : error
+    );
   }
 
   const port = await freePort();
@@ -241,6 +362,8 @@ async function createWindow() {
     }
   });
   await mainWindow.loadURL(url);
+  mainWindow.setAlwaysOnTop(false);
+  mainWindow.focus();
 }
 
 function stopChildren() {
@@ -262,8 +385,19 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.whenReady().then(() => createWindow().catch((error) => {
-    dialog.showErrorBox("The Thinking Room could not start", String(error instanceof Error ? error.message : error));
-    app.quit();
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error("The Thinking Room could not start.", error);
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      app.quit();
+      return;
+    }
+    void mainWindow.loadURL(startupFailurePage(detail)).then(() => {
+      mainWindow?.setAlwaysOnTop(false);
+      mainWindow?.focus();
+    }).catch((pageError) => {
+      console.error("Could not display the startup error screen.", pageError);
+      app.quit();
+    });
   }));
   app.on("before-quit", () => {
     app.isQuitting = true;

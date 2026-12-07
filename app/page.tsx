@@ -10,7 +10,10 @@ import {
   Grid2X2,
   Handshake,
   LoaderCircle,
+  Maximize,
+  Minimize,
   MessageSquareText,
+  Power,
   RotateCcw,
   Send,
   Swords,
@@ -64,6 +67,17 @@ import {
   type RosterPlayer,
 } from "@/lib/agent-match";
 
+declare global {
+  interface Window {
+    thinkingRoomDesktop?: {
+      getFullScreen: () => Promise<boolean>;
+      setFullScreen: (isFullScreen: boolean) => Promise<boolean>;
+      onFullScreenChange: (listener: (isFullScreen: boolean) => void) => () => void;
+      exitApp: () => Promise<boolean>;
+    };
+  }
+}
+
 // Three.js loads only when a 3D board is shown, and never on the server.
 const ChessBoard3D = dynamic(() => import("@/components/ChessBoard3D"), {
   ssr: false,
@@ -106,6 +120,7 @@ function changeBoardView(view: BoardView) {
   for (const listener of boardViewListeners) listener();
 }
 type Result = "player" | "opponent" | "draw" | null;
+type AppDialog = { type: "confirm-exit" | "notice"; title: string; message: string };
 type OpponentMode = "local" | "openspiel";
 type ChatMessage = { role: "user" | "assistant" | "system" | "coach"; content: string };
 
@@ -232,6 +247,10 @@ function describeCheckersMove(board: CheckersBoard, move: CheckersMove): Checker
 
 export default function Home() {
   const [teamProfilesOpen, setTeamProfilesOpen] = useState(false);
+  const [appDialog, setAppDialog] = useState<AppDialog | null>(null);
+  const [isDesktopApp, setIsDesktopApp] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState<boolean | null>(null);
+  const [displayModeBusy, setDisplayModeBusy] = useState(false);
   const [activeGame, setActiveGame] = useState<GameId>("chess");
   const [chessFen, setChessFen] = useState(() => new Chess().fen());
   const [chessSelection, setChessSelection] = useState<Square | null>(null);
@@ -278,6 +297,75 @@ export default function Home() {
   const [matchThinking, setMatchThinking] = useState<MatchSide | null>(null);
   const matchPosition = useRef<MatchPosition | null>(null);
   const matchLoopActive = useRef(false);
+
+  useEffect(() => {
+    const desktop = window.thinkingRoomDesktop;
+    if (!desktop) {
+      if (!document.fullscreenEnabled) return;
+
+      const syncBrowserFullScreen = () => setIsFullScreen(Boolean(document.fullscreenElement));
+      document.addEventListener("fullscreenchange", syncBrowserFullScreen);
+      syncBrowserFullScreen();
+      return () => document.removeEventListener("fullscreenchange", syncBrowserFullScreen);
+    }
+
+    setIsDesktopApp(true);
+    let active = true;
+    const unsubscribe = desktop.onFullScreenChange(setIsFullScreen);
+    desktop.getFullScreen().then((isFullScreen) => {
+      if (active) setIsFullScreen(isFullScreen);
+    }).catch((error: unknown) => {
+      console.error("Could not read the desktop display mode.", error);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  async function toggleDisplayMode() {
+    const desktop = window.thinkingRoomDesktop;
+    if (isFullScreen === null || displayModeBusy) return;
+
+    setDisplayModeBusy(true);
+    try {
+      if (desktop) {
+        const nextIsFullScreen = await desktop.setFullScreen(!isFullScreen);
+        setIsFullScreen(nextIsFullScreen);
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+      if (!desktop) setIsFullScreen(Boolean(document.fullscreenElement));
+    } catch (error) {
+      console.error("Could not change the desktop display mode.", error);
+      setAppDialog({
+        type: "notice",
+        title: "Display mode unavailable",
+        message: "Could not change the display mode. Please try again.",
+      });
+    } finally {
+      setDisplayModeBusy(false);
+    }
+  }
+
+  async function exitApplication() {
+    const desktop = window.thinkingRoomDesktop;
+    if (!desktop) return;
+
+    try {
+      await desktop.exitApp();
+    } catch (error) {
+      console.error("Could not close the application.", error);
+      setAppDialog({
+        type: "notice",
+        title: "Could not exit",
+        message: "The application could not close. Please try again.",
+      });
+    }
+  }
   const matchShouldRun = useRef(false);
   const matchPauseMs = useRef(MATCH_PAUSE_MS.normal);
   const session = useRef(0);
@@ -289,13 +377,16 @@ export default function Home() {
   const moveAnimationEnd = useRef(0);
 
   useEffect(() => {
-    if (!teamProfilesOpen) return;
+    if (!teamProfilesOpen && !appDialog) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setTeamProfilesOpen(false);
+      if (event.key === "Escape") {
+        if (appDialog) setAppDialog(null);
+        else setTeamProfilesOpen(false);
+      }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [teamProfilesOpen]);
+  }, [teamProfilesOpen, appDialog]);
 
   const getChatBoardState = useCallback((): unknown => {
     if (activeGame === "chess") return { fen: chessFen };
@@ -1020,6 +1111,56 @@ export default function Home() {
         </nav>
 
         <div className="sidebar-bottom">
+          <div className="team-widget">
+            {teamProfilesOpen && (
+              <section className="team-panel" id="team-profiles" aria-labelledby="team-panel-title">
+                <header className="team-panel-header">
+                  <div>
+                    <span className="team-panel-kicker">THE PEOPLE BEHIND THE PLAY</span>
+                    <h2 id="team-panel-title">Meet the team</h2>
+                  </div>
+                  <button className="team-close-button" type="button" aria-label="Close team profiles" onClick={() => setTeamProfilesOpen(false)}>
+                    <X size={17} />
+                  </button>
+                </header>
+                <div className="team-profile-list">
+                  {teamProfiles.map(({ initials, name, roles }) => (
+                    <article className="team-profile" key={name}>
+                      <span className="team-avatar" aria-hidden="true">{initials}</span>
+                      <div className="team-profile-copy">
+                        <h3>{name}</h3>
+                        <p>{roles}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+            {isFullScreen !== null && (
+              <button
+                className="window-mode-toggle"
+                type="button"
+                aria-label={isFullScreen ? "Switch to windowed mode" : "Switch to full screen"}
+                aria-pressed={isFullScreen}
+                title={isFullScreen ? "Switch to windowed mode" : "Switch to full screen"}
+                disabled={displayModeBusy}
+                onClick={toggleDisplayMode}
+              >
+                {isFullScreen ? <Minimize size={16} /> : <Maximize size={16} />}
+                <span>{isFullScreen ? "Windowed" : "Full screen"}</span>
+              </button>
+            )}
+            <button
+              className={`team-toggle ${teamProfilesOpen ? "is-open" : ""}`}
+              type="button"
+              aria-expanded={teamProfilesOpen}
+              aria-controls={teamProfilesOpen ? "team-profiles" : undefined}
+              onClick={() => setTeamProfilesOpen((open) => !open)}
+            >
+              {teamProfilesOpen ? <X size={17} /> : <UsersRound size={17} />}
+              <span>{teamProfilesOpen ? "Close team" : "Meet the team"}</span>
+            </button>
+          </div>
           <div className="sidebar-status" title={engineStatus}><span className="online-dot" /> {opponentMode === "openspiel" ? "OPENSPIEL AGENTS READY" : "LOCAL MODE ACTIVE"}</div>
         </div>
       </aside>
@@ -1048,10 +1189,37 @@ export default function Home() {
                 ))}
               </div>
             )}
-            <button className="icon-button help-button" aria-label="Game rules" title="Game rules" onClick={() => window.alert(watching
-              ? `${currentGame.name}, AI vs AI: choose an agent for each side and press Start match. You watch; the agents play. These matches don't count toward your record.`
-              : `${currentGame.name}: ${currentGame.detail}. You play first. Choose your opponent and difficulty above the board, then make a move to start. Both are fixed until you start a new game.`)}><CircleHelp size={17} /></button>
+            <button
+              className="icon-button help-button"
+              aria-label="Game rules"
+              title="Game rules"
+              onClick={() => setAppDialog({
+                type: "notice",
+                title: `${currentGame.name} rules`,
+                message: watching
+                  ? `${currentGame.name}, AI vs AI: choose an agent for each side and press Start match. You watch; the agents play. These matches don't count toward your record.`
+                  : `${currentGame.name}: ${currentGame.detail}. You play first. Choose your opponent and difficulty above the board, then make a move to start. Both are fixed until you start a new game.`,
+              })}
+            >
+              <CircleHelp size={17} />
+            </button>
             <button className="reset-button" onClick={() => resetGame()} title="Start a new game"><RotateCcw size={15} /><span>New game</span></button>
+            {isDesktopApp && (
+              <button
+                className="exit-app-button"
+                type="button"
+                aria-label="Exit The Thinking Room"
+                title="Exit The Thinking Room"
+                onClick={() => setAppDialog({
+                  type: "confirm-exit",
+                  title: "Exit The Thinking Room?",
+                  message: "Are you sure you want to close the app? Your window settings are saved automatically.",
+                })}
+              >
+                <Power size={15} />
+                <span>Exit</span>
+              </button>
+            )}
           </div>
 
           <div className={`play-area game-${activeGame}`}>
@@ -1330,42 +1498,31 @@ export default function Home() {
           </div>
         </section>
       </main>
-      <div className="team-widget">
-        {teamProfilesOpen && (
-          <section className="team-panel" id="team-profiles" aria-labelledby="team-panel-title">
-            <header className="team-panel-header">
-              <div>
-                <span className="team-panel-kicker">THE PEOPLE BEHIND THE PLAY</span>
-                <h2 id="team-panel-title">Meet the team</h2>
-              </div>
-              <button className="team-close-button" type="button" aria-label="Close team profiles" onClick={() => setTeamProfilesOpen(false)}>
-                <X size={17} />
+      {appDialog && (
+        <div className="app-dialog-backdrop">
+          <section
+            className="app-dialog-card"
+            role={appDialog.type === "confirm-exit" ? "alertdialog" : "dialog"}
+            aria-modal="true"
+            aria-labelledby="app-dialog-title"
+            aria-describedby="app-dialog-message"
+          >
+            <span className="app-dialog-kicker">THE THINKING ROOM</span>
+            <h2 id="app-dialog-title">{appDialog.title}</h2>
+            <p id="app-dialog-message">{appDialog.message}</p>
+            <div className="app-dialog-actions">
+              <button className="app-dialog-secondary" type="button" autoFocus onClick={() => setAppDialog(null)}>
+                {appDialog.type === "confirm-exit" ? "Stay here" : "Got it"}
               </button>
-            </header>
-            <div className="team-profile-list">
-              {teamProfiles.map(({ initials, name, roles }) => (
-                <article className="team-profile" key={name}>
-                  <span className="team-avatar" aria-hidden="true">{initials}</span>
-                  <div className="team-profile-copy">
-                    <h3>{name}</h3>
-                    <p>{roles}</p>
-                  </div>
-                </article>
-              ))}
+              {appDialog.type === "confirm-exit" && (
+                <button className="app-dialog-primary" type="button" onClick={() => void exitApplication()}>
+                  <Power size={15} /> Exit app
+                </button>
+              )}
             </div>
           </section>
-        )}
-        <button
-          className={`team-toggle ${teamProfilesOpen ? "is-open" : ""}`}
-          type="button"
-          aria-expanded={teamProfilesOpen}
-          aria-controls={teamProfilesOpen ? "team-profiles" : undefined}
-          onClick={() => setTeamProfilesOpen((open) => !open)}
-        >
-          {teamProfilesOpen ? <X size={17} /> : <UsersRound size={17} />}
-          <span>{teamProfilesOpen ? "Close team" : "Meet the team"}</span>
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
